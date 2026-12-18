@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>2027 运势卡 · dylansunlei.com</title>
+  <meta name="description" content="输入名字，生成你的 2027 年运势卡，可保存图片分享。">
+  <meta name="theme-color" content="#7a1f1f">
+  <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    main { max-width: 480px; margin: 0 auto; padding: 8px 20px 0; text-align: center; }
+    h1 { color: var(--gold); font-size: 30px; letter-spacing: 8px; margin: 16px 0 6px; padding-left: 8px; }
+    .sub { color: var(--gold-dim); margin: 0 0 24px; letter-spacing: 2px; font-size: 15px; }
+    form { display: flex; gap: 10px; justify-content: center; margin-bottom: 22px; }
+    input {
+      font: inherit; font-size: 18px; padding: 10px 16px; width: 200px; border-radius: 999px;
+      border: 1px solid var(--gold-dim); background: rgba(0,0,0,.2); color: var(--paper); text-align: center; outline: none;
+    }
+    input:focus { border-color: var(--gold); }
+    canvas { width: 100%; max-width: 360px; border-radius: 10px; box-shadow: 0 20px 50px rgba(0,0,0,.5); display: none; }
+    canvas.show { display: inline-block; animation: rise .5s cubic-bezier(.2,.8,.2,1); }
+    @keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+    .actions { margin: 18px 0 8px; display: none; gap: 10px; justify-content: center; }
+    .actions.show { display: flex; }
+    .tip { color: var(--gold-dim); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="topnav"><a class="home" href="/">dylansunlei.com</a><nav><a href="/qian/">摇签</a><a href="/game/">接福</a><a href="/card/" aria-current="page">运势卡</a></nav></div>
+  <main>
+    <h1>2027 运势卡</h1>
+    <p class="sub">输入名字或昵称，同一个名字永远得到同一张卡</p>
+    <form id="f">
+      <input id="name" maxlength="12" placeholder="你的名字" autocomplete="off" required>
+      <button class="btn solid" type="submit">生成</button>
+    </form>
+    <canvas id="cv" width="720" height="1080" role="img" aria-label="运势卡"></canvas>
+    <div class="actions" id="actions">
+      <button class="btn" id="save">保存图片</button>
+      <button class="btn" id="share">分享</button>
+    </div>
+    <p class="tip">名字只在你的浏览器里计算，不会上传</p>
+  </main>
+  <footer class="site-footer">仅供娱乐</footer>
+  <script src="/assets/ai.js"></script>
+  <script>
+  (function () {
+    var KEYWORDS = [
+      ["破浪", "新的一年适合出发：换个方向、学门新手艺，都会有回响。"],
+      ["丰收", "去年埋下的种子今年发芽，耐心收割就好。"],
+      ["自在", "少比较，多按自己的节奏来，心情会是最大的福利。"],
+      ["升级", "能力和眼界都会上一个台阶，记得给自己设个小目标。"],
+      ["相逢", "今年会遇到对的人：合作伙伴、好朋友，或者那个 TA。"],
+      ["稳健", "不求大起大落，一步一个脚印，年底回头看会很踏实。"],
+      ["发光", "你做的事会被更多人看见，大胆展示自己。"],
+      ["治愈", "照顾好身体和情绪，今年适合养成一个好习惯。"],
+      ["远行", "去一个没去过的地方，旅途会带来新的灵感。"],
+      ["好运", "小确幸不断，抽奖、排队、等车都比别人顺一点。"],
+      ["专注", "把精力放在一两件最重要的事上，效果加倍。"],
+      ["开花", "长期坚持的事情终于开花，值得好好庆祝。"]
+    ];
+    var COLORS = [["朱红", "#c0392b"], ["鹅黄", "#f4d35e"], ["天青", "#6fa8c9"], ["松绿", "#3f7d5a"], ["藕荷", "#b98fae"], ["杏橙", "#f0a35e"], ["湖蓝", "#2e86ab"], ["胭脂", "#9d2933"]];
+    var MONTHS = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
+    var ASPECTS = ["事业", "财运", "感情", "健康"];
+
+    // 名字 + 年份 => 固定的伪随机序列
+    function seedFrom(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+    function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+    function make(name) {
+      var r = rng(seedFrom(name.trim() + "|2027"));
+      var kw = KEYWORDS[Math.floor(r() * KEYWORDS.length)];
+      var stars = ASPECTS.map(function (a) { return [a, 3 + Math.floor(r() * 3)]; });
+      var lowIdx = Math.floor(r() * 4); stars[lowIdx][1] = Math.max(2, stars[lowIdx][1] - 1);
+      return {
+        name: name.trim(), kw: kw[0], text: kw[1], stars: stars,
+        month: MONTHS[Math.floor(r() * 12)], num: 1 + Math.floor(r() * 9),
+        color: COLORS[Math.floor(r() * COLORS.length)]
+      };
+    }
+
+    var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+    var SERIF = '"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","SimSun",serif';
+
+    function wrapText(text, x, y, maxW, lh) {
+      var line = "";
+      for (var i = 0; i < text.length; i++) {
+        var test = line + text[i];
+        if (ctx.measureText(test).width > maxW && line) { ctx.fillText(line, x, y); line = text[i]; y += lh; }
+        else line = test;
+      }
+      ctx.fillText(line, x, y);
+      return y;
+    }
+
+    function render(c) {
+      var W = cv.width, H = cv.height;
+      var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#7a1f1f"); g.addColorStop(1, "#2b0d0d");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "#e9c46a"; ctx.lineWidth = 3; ctx.strokeRect(28, 28, W - 56, H - 56);
+      ctx.lineWidth = 1; ctx.strokeRect(40, 40, W - 80, H - 80);
+      ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+
+      ctx.fillStyle = "#b8955a"; ctx.font = "28px " + SERIF; ctx.fillText("2 0 2 7  运 势 卡", W / 2, 120);
+      ctx.fillStyle = "#fbf3e1"; ctx.font = "bold 44px " + SERIF; ctx.fillText(c.name, W / 2, 200);
+
+      // 关键词印章
+      ctx.save(); ctx.translate(W / 2, 360);
+      ctx.fillStyle = "#e9c46a"; ctx.beginPath(); ctx.arc(0, 0, 120, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#7a1f1f"; ctx.font = "bold 96px " + SERIF; ctx.textBaseline = "middle"; ctx.fillText(c.kw, 0, 6);
+      ctx.restore();
+      ctx.textBaseline = "alphabetic";
+
+      ctx.fillStyle = "#fbf3e1"; ctx.font = "30px " + SERIF;
+      var y = wrapText(c.text, W / 2, 560, W - 180, 48);
+
+      y += 80;
+      c.stars.forEach(function (s, i) {
+        var col = i % 2, row = Math.floor(i / 2);
+        var x = W / 2 + (col ? 150 : -150), yy = y + row * 64;
+        ctx.fillStyle = "#b8955a"; ctx.font = "28px " + SERIF; ctx.fillText(s[0], x - 70, yy);
+        ctx.fillStyle = "#e9c46a"; ctx.font = "28px sans-serif"; ctx.fillText("★".repeat(s[1]) + "☆".repeat(5 - s[1]), x + 50, yy);
+      });
+
+      y += 170;
+      ctx.strokeStyle = "rgba(233,196,106,.4)"; ctx.beginPath(); ctx.moveTo(110, y - 50); ctx.lineTo(W - 110, y - 50); ctx.stroke();
+      var cells = [["幸运月", c.month], ["幸运数", String(c.num)], ["幸运色", c.color[0]]];
+      cells.forEach(function (cell, i) {
+        var x = W / 2 + (i - 1) * 190;
+        ctx.fillStyle = "#b8955a"; ctx.font = "24px " + SERIF; ctx.fillText(cell[0], x, y);
+        ctx.fillStyle = i === 2 ? c.color[1] : "#fbf3e1"; ctx.font = "bold 36px " + SERIF; ctx.fillText(cell[1], x, y + 52);
+      });
+
+      ctx.fillStyle = "#b8955a"; ctx.font = "22px " + SERIF; ctx.fillText("dylansunlei.com/card · 仅供娱乐", W / 2, H - 70);
+    }
+
+    var current = null;
+    document.getElementById("f").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var name = document.getElementById("name").value;
+      if (!name.trim()) return;
+      current = make(name);
+      render(current);
+      cv.classList.remove("show"); void cv.offsetWidth; cv.classList.add("show");
+      document.getElementById("actions").classList.add("show");
+      if (window.SiteAI && SiteAI.enabled()) {
+        SiteAI.ask("card", current, function () { return current.text; }).then(function (t) { current.text = t; render(current); });
+      }
+    });
+
+    function blob(cb) { cv.toBlob(cb, "image/png"); }
+    document.getElementById("save").addEventListener("click", function () {
+      blob(function (b) {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(b); a.download = "2027运势卡-" + current.name + ".png";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      });
+    });
+    var shareBtn = document.getElementById("share");
+    shareBtn.addEventListener("click", function () {
+      blob(function (b) {
+        var file = new File([b], "2027运势卡.png", { type: "image/png" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: "我的 2027 运势卡", text: "来 dylansunlei.com/card 生成你的" }).catch(function () {});
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText("我的 2027 关键词是「" + current.kw + "」，来 https://dylansunlei.com/card/ 生成你的").then(function () { shareBtn.textContent = "链接已复制"; });
+        }
+      });
+    });
+  })();
+  </script>
+</body>
+</html>

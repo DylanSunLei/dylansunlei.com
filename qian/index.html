@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>摇一签 · dylansunlei.com</title>
+  <meta name="description" content="摇一摇，抽一支今天的签。">
+  <meta property="og:title" content="摇一签">
+  <meta property="og:description" content="摇一摇，抽一支今天的签。">
+  <meta name="theme-color" content="#7a1f1f">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='22' y='30' width='56' height='64' rx='8' fill='%23b8322a'/><rect x='34' y='6' width='8' height='40' rx='3' fill='%23e9c46a'/><rect x='48' y='2' width='8' height='44' rx='3' fill='%23e9c46a'/><rect x='62' y='10' width='8' height='36' rx='3' fill='%23e9c46a'/></svg>">
+  <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; }
+    body { display: flex; flex-direction: column; align-items: center; overflow-x: hidden; }
+    .topnav { width: 100%; }
+    header { margin-top: 12px; padding: 0 20px; }
+    header { text-align: center; }
+    h1 { font-size: 34px; letter-spacing: 12px; margin: 0 0 6px; padding-left: 12px; color: var(--gold); font-weight: 700; }
+    .sub { color: var(--gold-dim); font-size: 15px; letter-spacing: 2px; margin: 0; }
+
+    .stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 420px; padding: 24px 0; }
+
+    /* 签筒 */
+    .tube-wrap { position: relative; width: 170px; height: 280px; cursor: pointer; user-select: none; outline: none; }
+    .tube-wrap:focus-visible .tube { box-shadow: 0 0 0 3px var(--gold); }
+    .sticks { position: absolute; left: 0; right: 0; bottom: 150px; height: 120px; }
+    .stick {
+      position: absolute; bottom: 0; width: 12px; border-radius: 3px 3px 1px 1px;
+      background: linear-gradient(90deg, #d9b25b, #f3d98e 50%, #d0a54d);
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
+    }
+    .stick::before { content: ""; position: absolute; top: 6px; left: 2px; right: 2px; height: 14px; border-radius: 2px; background: var(--red); opacity: .85; }
+    .tube {
+      position: absolute; left: 15px; right: 15px; bottom: 0; height: 170px;
+      background: linear-gradient(90deg, #8e231d, #c8433a 45%, #8e231d);
+      border-radius: 10px 10px 18px 18px;
+      box-shadow: inset 0 8px 0 rgba(0,0,0,.25), 0 18px 30px rgba(0,0,0,.45);
+      display: grid; place-items: center;
+    }
+    .tube::before, .tube::after { content: ""; position: absolute; left: 0; right: 0; height: 8px; background: var(--gold); opacity: .9; }
+    .tube::before { top: 18px; } .tube::after { bottom: 22px; }
+    .tube span { font-size: 44px; color: var(--gold); font-weight: 700; writing-mode: vertical-rl; letter-spacing: 6px; }
+
+    .shaking { animation: shake .12s linear infinite; transform-origin: 50% 100%; }
+    @keyframes shake { 0%{transform:rotate(-9deg)} 50%{transform:rotate(9deg)} 100%{transform:rotate(-9deg)} }
+
+    .hint { margin-top: 26px; color: var(--gold-dim); font-size: 15px; letter-spacing: 2px; text-align: center; min-height: 1.5em; }
+
+    button.draw {
+      margin-top: 14px; font: inherit; font-size: 18px; letter-spacing: 6px; padding: 12px 34px 12px 40px;
+      border-radius: 999px; border: 1px solid var(--gold); background: transparent; color: var(--gold); cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    button.draw:hover, button.draw:focus-visible { background: var(--gold); color: var(--bg1); outline: none; }
+    button.draw:disabled { opacity: .5; cursor: default; background: transparent; color: var(--gold); }
+
+    /* 签文卡 */
+    .card {
+      display: none; width: 100%; max-width: 360px;
+      background: var(--paper); color: var(--ink); border-radius: 6px; padding: 28px 26px 22px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.5); position: relative;
+      animation: rise .5s cubic-bezier(.2,.8,.2,1);
+    }
+    .card.show { display: block; }
+    @keyframes rise { from { opacity: 0; transform: translateY(30px) scale(.96); } to { opacity: 1; transform: none; } }
+    .card::before { content: ""; position: absolute; inset: 8px; border: 1px solid #d8c39a; border-radius: 3px; pointer-events: none; }
+    .no { text-align: center; color: #8a6a4a; font-size: 14px; letter-spacing: 3px; }
+    .level { text-align: center; font-size: 36px; font-weight: 700; letter-spacing: 10px; padding-left: 10px; margin: 6px 0 16px; color: var(--red); }
+    .level.mid { color: #8a5a1a; } .level.low { color: #4a5a6a; }
+    .poem { text-align: center; font-size: 19px; line-height: 2; margin: 0 0 16px; }
+    .meaning { font-size: 15px; line-height: 1.8; color: #5a4535; margin: 0 0 14px; border-top: 1px dashed #d8c39a; padding-top: 14px; }
+    .tags { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 13px; text-align: center; }
+    .tags div { background: #f3e6c8; border-radius: 4px; padding: 6px 2px; }
+    .tags b { display: block; color: #8a6a4a; font-weight: 400; font-size: 12px; }
+    .actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+    .actions button {
+      font: inherit; font-size: 15px; letter-spacing: 2px; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--red); background: transparent; color: var(--red);
+    }
+    .actions button.primary { background: var(--red); color: var(--paper); }
+
+    .stage { padding: 24px 20px; }
+    .ai-note { font-size: 13px; color: #8a6a4a; text-align: center; margin: 12px 0 0; }
+
+    @media (prefers-reduced-motion: reduce) { .shaking { animation: none; } .card { animation: none; } }
+  </style>
+</head>
+<body>
+  <div class="topnav"><a class="home" href="/">dylansunlei.com</a><nav><a href="/qian/" aria-current="page">摇签</a><a href="/game/">接福</a><a href="/card/">运势卡</a></nav></div>
+  <header>
+    <h1>摇一签</h1>
+    <p class="sub" id="date"></p>
+  </header>
+
+  <section class="stage">
+    <div id="tubeArea">
+      <div class="tube-wrap" id="tube" role="button" tabindex="0" aria-label="摇签筒">
+        <div class="sticks" id="sticks"></div>
+        <div class="tube"><span>签</span></div>
+      </div>
+      <p class="hint" id="hint">心中默念一件事，然后摇一摇</p>
+      <div style="text-align:center"><button class="draw" id="drawBtn">求 签</button></div>
+    </div>
+
+    <article class="card" id="card" aria-live="polite">
+      <div class="no" id="no"></div>
+      <div class="level" id="level"></div>
+      <p class="poem" id="poem"></p>
+      <p class="meaning" id="meaning"></p>
+      <div class="tags">
+        <div><b>宜</b><span id="yi"></span></div>
+        <div><b>忌</b><span id="ji"></span></div>
+        <div><b>幸运色</b><span id="color"></span></div>
+      </div>
+      <div class="actions">
+        <button id="again">收起</button>
+        <button class="primary" id="share">复制签文</button>
+      </div>
+    </article>
+  </section>
+
+  <footer class="site-footer">仅供娱乐 · 每人每天一签</footer>
+  <script src="/assets/ai.js"></script>
+
+  <script>
+  (function () {
+    var FORTUNES = [
+      ["上上签", "春风先到小窗前，一夜新芽绿满田。", "你等的那件事已经在路上了，今天适合主动迈出第一步。"],
+      ["上上签", "云开月出照长街，旧事如尘拂袖开。", "困扰你的问题会忽然想通，别再反复纠结。"],
+      ["上上签", "顺水行舟不用篙，轻帆一挂过前桥。", "事情比想象中顺利，少用力，多顺势。"],
+      ["上上签", "灯下读书声渐稳，明朝提笔自成章。", "积累到了，开口说、动手写，都会有好结果。"],
+      ["上上签", "满园花事正当时，莫负晴光莫负诗。", "好时机就在眼前，想做的事今天就开始。"],
+      ["上签", "细雨过后见长虹，半程辛苦半程功。", "前面的付出开始有回报，再坚持一点点。"],
+      ["上签", "井边汲水一桶满，不必多求自然安。", "你已经拥有的足够好，知足会让今天更轻松。"],
+      ["上签", "远方来信字三行，一行问暖两行长。", "会有久未联系的人想起你，可以先发个消息。"],
+      ["上签", "登高不必一步上，石阶百级缓缓行。", "大目标拆成小步骤，今天完成一步就很好。"],
+      ["上签", "新茶初沸香满屋，好友敲门笑语多。", "社交运不错，适合约朋友吃饭聊天。"],
+      ["上签", "旧琴换弦音更清，换个方法再一听。", "原来的方法卡住了？换个角度会豁然开朗。"],
+      ["上签", "晨光落在键盘上，一行代码一次过。", "做事专注度高，适合处理需要细心的任务。"],
+      ["中签", "半山云雾半山晴，前路虽长可慢行。", "进展不快但方向对，不必急着要结果。"],
+      ["中签", "风来不必关窗户，风去自然又平静。", "今天可能有小波动，别过度反应，很快就过去。"],
+      ["中签", "两条小径都通村，选哪一条都能行。", "犹豫的选择没有对错，选一个然后认真走下去。"],
+      ["中签", "池里种莲需等夏，此时先把泥来耙。", "现在是打基础的时候，看不见的努力也算数。"],
+      ["中签", "一杯清水一盏灯，平平淡淡也温存。", "平静的一天，正适合休息和整理。"],
+      ["中签", "棋到中盘先看局，莫因一子乱全局。", "别为一件小事影响整体节奏，先看清全局。"],
+      ["中签", "钟摆左右终归中，凡事留有三分空。", "说话做事留点余地，对你对别人都好。"],
+      ["中签", "雨天不宜晒书本，换作窗前听雨声。", "计划被打乱也无妨，换件事做一样有收获。"],
+      ["中签", "种瓜得瓜需耐心，今日浇水明日荫。", "今天多做一点小事，以后会感谢自己。"],
+      ["中签", "路口红灯稍等候，绿灯一亮再出发。", "时机未到，等一等不是坏事。"],
+      ["下签", "夜行莫急看脚下，灯虽微弱亦照家。", "今天容易分心出错，重要的事多检查一遍。"],
+      ["下签", "话到嘴边留半句，免得回头费口舌。", "沟通容易误会，说话慢一点、清楚一点。"],
+      ["下签", "钱袋口子要系紧，冲动下单要三省。", "今天不太适合冲动消费，放购物车里明天再看。"],
+      ["下签", "早睡一觉解千愁，明日醒来又一秋。", "状态一般别硬撑，好好睡一觉，签运自然转好。"],
+      ["下签", "乌云只是路过客，不必为它撑整天伞。", "坏情绪是暂时的，散个步就好了。"],
+      ["下签", "绕路虽远心不慌，抄近反而误时光。", "别贪捷径，按部就班反而最快。"]
+    ];
+    var YI = ["早起", "散步", "读书", "喝茶", "整理房间", "联系老友", "学新东西", "写计划", "运动", "做饭", "早睡", "晒太阳", "听音乐", "说谢谢", "看电影", "复盘"];
+    var JI = ["熬夜", "冲动消费", "拖延", "争吵", "暴饮暴食", "刷手机太久", "钻牛角尖", "空腹喝咖啡", "抱怨", "临时改计划", "翻旧账", "过度承诺"];
+    var COLORS = [["朱红", "#c0392b"], ["鹅黄", "#f4d35e"], ["天青", "#6fa8c9"], ["松绿", "#3f7d5a"], ["月白", "#d6e4ec"], ["藕荷", "#b98fae"], ["墨黑", "#2b2b2b"], ["杏橙", "#f0a35e"], ["湖蓝", "#2e86ab"], ["胭脂", "#9d2933"]];
+
+    var $ = function (id) { return document.getElementById(id); };
+    var tube = $("tube"), btn = $("drawBtn"), hint = $("hint"), card = $("card"), area = $("tubeArea");
+    var busy = false, current = null;
+
+    var d = new Date();
+    $("date").textContent = d.getFullYear() + " 年 " + (d.getMonth() + 1) + " 月 " + d.getDate() + " 日";
+
+    // 签筒里的签
+    var sticks = $("sticks");
+    for (var i = 0; i < 9; i++) {
+      var s = document.createElement("div");
+      s.className = "stick";
+      s.style.left = (34 + i * 11) + "px";
+      s.style.height = (70 + Math.round(Math.random() * 45)) + "px";
+      s.style.transform = "rotate(" + ((i - 4) * 2.5) + "deg)";
+      s.style.transformOrigin = "50% 100%";
+      sticks.appendChild(s);
+    }
+
+    function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+    var KEY = "qian-" + d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+    function saved() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+
+    function draw() {
+      if (busy) return;
+      var today = saved();
+      if (today) { current = today; show(today); return; }
+      busy = true;
+      btn.disabled = true;
+      hint.textContent = "签筒摇动中…";
+      tube.classList.add("shaking");
+      if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 60]);
+      setTimeout(function () {
+        tube.classList.remove("shaking");
+        var idx = Math.floor(Math.random() * FORTUNES.length);
+        var f = FORTUNES[idx];
+        var yi = pick(YI), ji = pick(JI);
+        while (ji === yi) ji = pick(JI);
+        var c = pick(COLORS);
+        current = { no: idx + 1, f: f, yi: yi, ji: ji, c: c };
+        try { localStorage.setItem(KEY, JSON.stringify(current)); } catch (e) {}
+        show(current);
+        busy = false;
+        btn.disabled = false;
+      }, 1400);
+    }
+
+    var NUM = "零一二三四五六七八九";
+    function cn(n) {
+      if (n < 10) return NUM[n];
+      if (n < 20) return "十" + (n % 10 ? NUM[n % 10] : "");
+      return NUM[Math.floor(n / 10)] + "十" + (n % 10 ? NUM[n % 10] : "");
+    }
+
+    function show(r) {
+      $("no").textContent = "第" + cn(r.no) + "签";
+      var lv = $("level");
+      lv.textContent = r.f[0];
+      lv.className = "level" + (r.f[0] === "中签" ? " mid" : r.f[0] === "下签" ? " low" : "");
+      $("poem").innerHTML = "";
+      r.f[1].split("，").forEach(function (line, i, a) {
+        var span = document.createElement("div");
+        span.textContent = line + (i < a.length - 1 ? "，" : "");
+        $("poem").appendChild(span);
+      });
+      $("meaning").textContent = "解：" + r.f[2];
+      if (window.SiteAI && SiteAI.enabled()) {
+        $("meaning").textContent = "解签中…";
+        SiteAI.ask("qian", { level: r.f[0], poem: r.f[1], yi: r.yi, ji: r.ji }, function () { return r.f[2]; })
+          .then(function (t) { $("meaning").textContent = "解：" + t; });
+      }
+      $("yi").textContent = r.yi;
+      $("ji").textContent = r.ji;
+      var col = $("color");
+      col.textContent = r.c[0];
+      col.style.color = r.c[1];
+      area.style.display = "none";
+      card.classList.add("show");
+      $("share").textContent = "复制签文";
+    }
+
+    function reset() {
+      card.classList.remove("show");
+      area.style.display = "";
+      setIdle();
+    }
+    function setIdle() {
+      if (saved()) {
+        hint.textContent = "今天已经求过签了，明天再来";
+        btn.textContent = "看今日签";
+      } else {
+        hint.textContent = "心中默念一件事，然后摇一摇";
+      }
+    }
+    setIdle();
+
+    tube.addEventListener("click", draw);
+    tube.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); draw(); } });
+    btn.addEventListener("click", draw);
+    $("again").addEventListener("click", reset);
+    $("share").addEventListener("click", function () {
+      if (!current) return;
+      var text = "我在 dylansunlei.com 摇到了第" + cn(current.no) + "签【" + current.f[0] + "】\n" +
+        current.f[1] + "\n" + current.f[2] + "\n宜" + current.yi + " · 忌" + current.ji;
+      var b = this;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(function () { b.textContent = "已复制"; }, function () { b.textContent = "复制失败"; });
+      }
+    });
+
+    // 手机摇一摇
+    var last = 0, armed = false;
+    function onMotion(e) {
+      var a = e.accelerationIncludingGravity;
+      if (!a) return;
+      var mag = Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0);
+      var now = Date.now();
+      if (mag > 35 && now - last > 2000 && !card.classList.contains("show")) { last = now; draw(); }
+    }
+    function arm() {
+      if (armed) return;
+      armed = true;
+      if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+        DeviceMotionEvent.requestPermission().then(function (s) { if (s === "granted") window.addEventListener("devicemotion", onMotion); }).catch(function () {});
+      } else if ("ondevicemotion" in window) {
+        window.addEventListener("devicemotion", onMotion);
+      }
+    }
+    document.addEventListener("touchend", arm, { once: true });
+  })();
+  </script>
+</body>
+</html>

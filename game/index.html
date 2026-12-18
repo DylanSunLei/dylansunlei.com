@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>接福 · dylansunlei.com</title>
+  <meta name="description" content="60 秒接福小游戏：接住福袋和元宝，躲开爆竹。">
+  <meta name="theme-color" content="#7a1f1f">
+  <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    body { display: flex; flex-direction: column; align-items: center; overflow: hidden; height: 100vh; height: 100dvh; min-height: 0; }
+    .topnav { width: 100%; }
+    .hud { display: flex; justify-content: space-between; width: 100%; max-width: 480px; padding: 4px 20px 8px; font-size: 18px; letter-spacing: 2px; color: var(--gold); }
+    .hud span b { font-variant-numeric: tabular-nums; }
+    .wrap { position: relative; width: 100%; max-width: 480px; flex: 1; min-height: 0; padding: 0 12px; }
+    canvas { display: block; width: 100%; height: 100%; border-radius: 12px; background: rgba(0,0,0,.18); box-shadow: inset 0 0 0 1px rgba(233,196,106,.25); touch-action: none; }
+    .overlay {
+      position: absolute; inset: 0 12px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; border-radius: 12px; background: rgba(43,13,13,.88);
+    }
+    .overlay[hidden] { display: none; }
+    .overlay h2 { color: var(--gold); font-size: 30px; letter-spacing: 8px; margin: 0 0 12px; }
+    .overlay p { margin: 0 0 10px; line-height: 1.8; color: var(--paper); }
+    .legend { display: flex; gap: 16px; justify-content: center; margin: 6px 0 18px; font-size: 15px; }
+    .big { font-size: 48px; color: var(--gold); margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
+    .egg { margin-top: 14px; padding: 12px 16px; border: 1px dashed var(--gold-dim); border-radius: 8px; font-size: 15px; }
+    .egg[hidden] { display: none; }
+    .site-footer { padding-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="topnav"><a class="home" href="/">dylansunlei.com</a><nav><a href="/qian/">摇签</a><a href="/game/" aria-current="page">接福</a><a href="/card/">运势卡</a></nav></div>
+  <div class="hud"><span>分数 <b id="score">0</b></span><span>最高 <b id="best">0</b></span><span>⏱ <b id="time">60</b></span></div>
+  <div class="wrap" id="wrap">
+    <canvas id="cv"></canvas>
+    <div class="overlay" id="start">
+      <h2>接 福</h2>
+      <p>左右移动福篮，60 秒内尽量多接。</p>
+      <div class="legend"><span>🧧 +1</span><span>💰 +3</span><span>🧨 −5</span></div>
+      <p style="font-size:14px;color:var(--gold-dim)">手机：手指左右拖动 · 电脑：鼠标或 ← →</p>
+      <button class="btn solid" id="go">开 始</button>
+    </div>
+    <div class="overlay" id="end" hidden>
+      <h2>时间到</h2>
+      <div class="big" id="final">0</div>
+      <p id="rank"></p>
+      <div class="egg" id="egg" hidden>🎉 解锁彩蛋：恭喜过 50 分！站长说新年快乐，<a href="/card/">去生成你的 2027 运势卡</a>吧。</div>
+      <p style="margin-top:16px"><button class="btn solid" id="again">再来一局</button></p>
+    </div>
+  </div>
+  <footer class="site-footer">最高分保存在你自己的浏览器里</footer>
+
+  <script>
+  (function () {
+    var cv = document.getElementById("cv"), ctx = cv.getContext("2d"), wrap = document.getElementById("wrap");
+    var W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+    var $ = function (id) { return document.getElementById(id); };
+    var best = +(localStorage.getItem("jiefu-best") || 0);
+    $("best").textContent = best;
+
+    function resize() {
+      var r = cv.getBoundingClientRect();
+      W = r.width; H = r.height;
+      cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      basket.y = H - 46;
+      basket.x = Math.min(Math.max(basket.x || W / 2, basket.w / 2), W - basket.w / 2);
+    }
+
+    var basket = { x: 0, y: 0, w: 78, target: null };
+    var items = [], score = 0, timeLeft = 60, running = false, lastT = 0, spawnAcc = 0, popups = [];
+    var KINDS = [
+      { e: "🧧", pts: 1, p: 0.62, speed: 1 },
+      { e: "💰", pts: 3, p: 0.13, speed: 1.35 },
+      { e: "🧨", pts: -5, p: 0.25, speed: 1.15 }
+    ];
+
+    function spawn() {
+      var r = Math.random(), acc = 0, k = KINDS[0];
+      for (var i = 0; i < KINDS.length; i++) { acc += KINDS[i].p; if (r < acc) { k = KINDS[i]; break; } }
+      var ramp = 1 + (60 - timeLeft) / 45;
+      items.push({ k: k, x: 20 + Math.random() * (W - 40), y: -30, v: (150 + Math.random() * 60) * k.speed * ramp, rot: (Math.random() - .5) * .6 });
+    }
+
+    function start() {
+      items = []; popups = []; score = 0; timeLeft = 60; spawnAcc = 0;
+      $("score").textContent = 0; $("time").textContent = 60;
+      $("start").hidden = true; $("end").hidden = true;
+      running = true; lastT = performance.now();
+      requestAnimationFrame(loop);
+    }
+
+    function end() {
+      running = false;
+      $("final").textContent = score;
+      var msg;
+      if (score > best) { best = score; localStorage.setItem("jiefu-best", best); $("best").textContent = best; msg = "新纪录！福气爆棚"; }
+      else if (score >= 40) msg = "手气不错，福气满满";
+      else if (score >= 15) msg = "稳稳的小福";
+      else msg = "爆竹有点多，再来一局转转运";
+      $("rank").textContent = msg;
+      $("egg").hidden = score < 50;
+      $("end").hidden = false;
+    }
+
+    function loop(t) {
+      if (!running) return;
+      var dt = Math.min((t - lastT) / 1000, 0.05); lastT = t;
+      timeLeft -= dt;
+      if (timeLeft <= 0) { timeLeft = 0; $("time").textContent = 0; draw(); end(); return; }
+      $("time").textContent = Math.ceil(timeLeft);
+
+      // move basket
+      if (keys.left) basket.x -= 420 * dt;
+      if (keys.right) basket.x += 420 * dt;
+      if (basket.target != null) basket.x += (basket.target - basket.x) * Math.min(1, dt * 18);
+      basket.x = Math.min(Math.max(basket.x, basket.w / 2), W - basket.w / 2);
+
+      spawnAcc += dt;
+      var interval = Math.max(0.28, 0.75 - (60 - timeLeft) * 0.008);
+      while (spawnAcc > interval) { spawnAcc -= interval; spawn(); }
+
+      for (var i = items.length - 1; i >= 0; i--) {
+        var it = items[i];
+        it.y += it.v * dt;
+        if (it.y > basket.y - 18 && it.y < basket.y + 14 && Math.abs(it.x - basket.x) < basket.w / 2 + 6) {
+          score = Math.max(0, score + it.k.pts);
+          $("score").textContent = score;
+          popups.push({ x: it.x, y: basket.y - 30, txt: (it.k.pts > 0 ? "+" : "") + it.k.pts, life: 0.8, bad: it.k.pts < 0 });
+          if (it.k.pts < 0 && navigator.vibrate) navigator.vibrate(80);
+          items.splice(i, 1);
+        } else if (it.y > H + 40) items.splice(i, 1);
+      }
+      for (var j = popups.length - 1; j >= 0; j--) { popups[j].life -= dt; popups[j].y -= 40 * dt; if (popups[j].life <= 0) popups.splice(j, 1); }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "30px serif";
+      items.forEach(function (it) {
+        ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.rot); ctx.fillText(it.k.e, 0, 0); ctx.restore();
+      });
+      // basket
+      var bx = basket.x - basket.w / 2, by = basket.y - 12;
+      ctx.fillStyle = "#b8322a";
+      ctx.beginPath();
+      ctx.moveTo(bx, by); ctx.lineTo(bx + basket.w, by); ctx.lineTo(bx + basket.w - 10, by + 34); ctx.lineTo(bx + 10, by + 34); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#e9c46a"; ctx.fillRect(bx - 4, by - 4, basket.w + 8, 7);
+      ctx.fillStyle = "#e9c46a"; ctx.font = "bold 18px serif"; ctx.fillText("福", basket.x, by + 18);
+      popups.forEach(function (p) {
+        ctx.globalAlpha = Math.max(0, p.life / 0.8);
+        ctx.fillStyle = p.bad ? "#9ad0ff" : "#ffe08a"; ctx.font = "bold 20px sans-serif";
+        ctx.fillText(p.txt, p.x, p.y);
+        ctx.globalAlpha = 1;
+      });
+    }
+
+    var keys = {};
+    window.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowLeft" || e.key === "a") { keys.left = true; basket.target = null; }
+      if (e.key === "ArrowRight" || e.key === "d") { keys.right = true; basket.target = null; }
+    });
+    window.addEventListener("keyup", function (e) {
+      if (e.key === "ArrowLeft" || e.key === "a") keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d") keys.right = false;
+    });
+    function pointer(e) {
+      var r = cv.getBoundingClientRect();
+      basket.target = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+    }
+    cv.addEventListener("pointermove", pointer);
+    cv.addEventListener("pointerdown", pointer);
+    cv.addEventListener("touchmove", function (e) { e.preventDefault(); pointer(e); }, { passive: false });
+
+    $("go").addEventListener("click", start);
+    $("again").addEventListener("click", start);
+    window.addEventListener("resize", function () { resize(); if (!running) draw(); });
+    resize(); draw();
+  })();
+  </script>
+</body>
+</html>
