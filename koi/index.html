@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>锦鲤跃龙门 · dylansunlei.com</title>
+  <meta name="description" content="点一下就跳。带着锦鲤穿过一道道龙门，你能跃过几道？">
+  <meta property="og:title" content="锦鲤跃龙门">
+  <meta property="og:description" content="点一下就跳，你能跃过几道龙门？">
+  <meta name="theme-color" content="#0c2a3a">
+  <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    html, body { height: 100%; }
+    body { display: flex; flex-direction: column; align-items: center; overflow: hidden; height: 100vh; height: 100dvh; min-height: 0;
+      background: radial-gradient(ellipse at 50% 0%, #14455c, #07161f 75%) fixed; user-select: none; -webkit-user-select: none; }
+    .topnav { width: 100%; }
+    .wrap { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; padding: 0 10px 10px; }
+    canvas { display: block; border-radius: 14px; box-shadow: 0 0 0 1px rgba(233,196,106,.25), 0 20px 50px rgba(0,0,0,.5); touch-action: none; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="topnav"><a class="home" href="/">dylansunlei.com</a><nav><a href="/qian/">摇签</a><a href="/koi/" aria-current="page">跃龙门</a><a href="/game/">接福</a><a href="/card/">运势卡</a></nav></div>
+  <div class="wrap" id="wrap"><canvas id="cv" aria-label="锦鲤跃龙门游戏，点击或按空格跳跃"></canvas></div>
+
+  <script>
+  (function () {
+    // 逻辑尺寸固定 360x640，按屏幕等比缩放
+    var LW = 360, LH = 640;
+    var cv = document.getElementById("cv"), ctx = cv.getContext("2d"), wrap = document.getElementById("wrap");
+    var scale = 1, DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resize() {
+      var r = wrap.getBoundingClientRect();
+      var w = r.width - 20, h = r.height - 10;
+      scale = Math.min(w / LW, h / LH);
+      cv.style.width = Math.floor(LW * scale) + "px";
+      cv.style.height = Math.floor(LH * scale) + "px";
+      cv.width = Math.floor(LW * scale * DPR);
+      cv.height = Math.floor(LH * scale * DPR);
+      ctx.setTransform(scale * DPR, 0, 0, scale * DPR, 0, 0);
+    }
+
+    // ---- 参数 ----
+    var GRAVITY = 1500, JUMP = -430, MAX_FALL = 620;
+    var GATE_W = 62, GATE_GAP_START = 178, GATE_GAP_MIN = 138, SPACING = 205;
+    var SPEED_START = 150, SPEED_MAX = 235;
+
+    var best = +(localStorage.getItem("koi-best") || 0);
+    var state = "ready"; // ready | play | dead
+    var koi, gates, coins, bubbles, particles, score, speed, t, flash, shake, lastT, deadAt, newBest;
+
+    var MILESTONES = { 10: "小有福气", 25: "鸿运当头", 50: "鱼跃龙门", 100: "化身为龙" };
+    var banner = null;
+
+    function reset() {
+      koi = { x: 96, y: LH * 0.45, vy: 0, rot: 0, tail: 0 };
+      gates = []; coins = []; particles = [];
+      bubbles = bubbles || [];
+      score = 0; speed = SPEED_START; t = 0; flash = 0; shake = 0; newBest = false; banner = null;
+      var x = LW + 60;
+      for (var i = 0; i < 4; i++) { addGate(x); x += SPACING; }
+    }
+
+    function gapSize() { return Math.max(GATE_GAP_MIN, GATE_GAP_START - score * 1.6); }
+
+    function addGate(x) {
+      var gap = gapSize();
+      var prev = gates.length ? gates[gates.length - 1].cy : LH * 0.45;
+      var range = Math.min(200, 110 + score * 4);
+      var cy = Math.max(90 + gap / 2, Math.min(LH - 70 - gap / 2, prev + (Math.random() * 2 - 1) * range));
+      gates.push({ x: x, cy: cy, gap: gap, passed: false });
+      if (Math.random() < 0.45) coins.push({ x: x + GATE_W / 2 + SPACING / 2, y: cy + (Math.random() * 2 - 1) * 60, got: false, ph: Math.random() * 6 });
+    }
+
+    function jump() {
+      if (state === "ready") { state = "play"; }
+      if (state === "dead") { reset(); state = "play"; }
+      koi.vy = JUMP;
+      for (var i = 0; i < 4; i++) particles.push({ x: koi.x - 14, y: koi.y + 4, vx: -40 - Math.random() * 60, vy: (Math.random() - .3) * 80, life: .5, c: "rgba(190,230,255,", r: 2 + Math.random() * 2 });
+    }
+
+    function die() {
+      state = "dead"; deadAt = t; shake = 10; flash = 1;
+      if (navigator.vibrate) navigator.vibrate(120);
+      if (score > best) { best = score; newBest = true; localStorage.setItem("koi-best", best); }
+    }
+
+    function update(dt) {
+      t += dt;
+      // 背景气泡
+      if (Math.random() < dt * 6) bubbles.push({ x: Math.random() * LW, y: LH + 10, r: 1 + Math.random() * 3, v: 20 + Math.random() * 40 });
+      for (var b = bubbles.length - 1; b >= 0; b--) { bubbles[b].y -= bubbles[b].v * dt; bubbles[b].x -= (state === "play" ? speed * .25 : 10) * dt; if (bubbles[b].y < -10) bubbles.splice(b, 1); }
+
+      for (var p = particles.length - 1; p >= 0; p--) { var q = particles[p]; q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 200 * dt; if (q.life <= 0) particles.splice(p, 1); }
+      flash = Math.max(0, flash - dt * 3); shake = Math.max(0, shake - dt * 40);
+      if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
+
+      if (state === "ready") {
+        koi.y = LH * 0.45 + Math.sin(t * 3) * 10; koi.rot = Math.sin(t * 3) * .1; koi.tail += dt * 10;
+        return;
+      }
+      if (state === "dead") {
+        if (koi.y < LH - 30) { koi.vy = Math.min(koi.vy + GRAVITY * dt, MAX_FALL); koi.y += koi.vy * dt; koi.rot = Math.min(koi.rot + dt * 6, 1.6); }
+        return;
+      }
+
+      // play
+      koi.vy = Math.min(koi.vy + GRAVITY * dt, MAX_FALL);
+      koi.y += koi.vy * dt;
+      koi.rot = Math.max(-.5, Math.min(1.2, koi.vy / 600));
+      koi.tail += dt * (koi.vy < 0 ? 26 : 12);
+      speed = Math.min(SPEED_MAX, SPEED_START + score * 2.2);
+
+      gates.forEach(function (g) { g.x -= speed * dt; });
+      coins.forEach(function (c) { c.x -= speed * dt; c.ph += dt * 4; });
+      if (gates[0].x < -GATE_W - 10) { gates.shift(); addGate(gates[gates.length - 1].x + SPACING); }
+      coins = coins.filter(function (c) { return c.x > -30 && !c.got; });
+
+      // 碰撞（锦鲤近似为椭圆，取略小的圆）
+      var R = 13;
+      if (koi.y - R < 0) { koi.y = R; koi.vy = 0; }
+      if (koi.y + R > LH - 26) { die(); return; }
+      for (var i = 0; i < gates.length; i++) {
+        var g = gates[i];
+        if (koi.x + R > g.x && koi.x - R < g.x + GATE_W) {
+          if (koi.y - R < g.cy - g.gap / 2 || koi.y + R > g.cy + g.gap / 2) { die(); return; }
+        }
+        if (!g.passed && g.x + GATE_W < koi.x - R) {
+          g.passed = true; score++;
+          for (var k = 0; k < 10; k++) particles.push({ x: g.x + GATE_W, y: g.cy + (Math.random() - .5) * g.gap, vx: 40 + Math.random() * 80, vy: (Math.random() - .5) * 120, life: .6, c: "rgba(233,196,106,", r: 2 + Math.random() * 2 });
+          if (MILESTONES[score]) { banner = { text: MILESTONES[score], life: 1.6 }; flash = .6; if (navigator.vibrate) navigator.vibrate([30, 40, 30]); }
+        }
+      }
+      coins.forEach(function (c) {
+        if (!c.got && Math.hypot(c.x - koi.x, c.y - koi.y) < 24) {
+          c.got = true; score += 2;
+          for (var k = 0; k < 12; k++) particles.push({ x: c.x, y: c.y, vx: (Math.random() - .5) * 200, vy: (Math.random() - .5) * 200, life: .5, c: "rgba(255,215,90,", r: 2 + Math.random() * 3 });
+        }
+      });
+    }
+
+    // ---- 绘制 ----
+    function drawKoi(x, y, rot, tail, glow) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+      if (glow) { ctx.shadowColor = "rgba(255,210,100,.9)"; ctx.shadowBlur = 18; }
+      // 尾巴
+      var tw = Math.sin(tail) * 6;
+      ctx.fillStyle = "#f6f1e6";
+      ctx.beginPath(); ctx.moveTo(-16, 0); ctx.quadraticCurveTo(-30, -12 + tw, -36, -14 + tw); ctx.quadraticCurveTo(-30, tw, -36, 14 + tw); ctx.quadraticCurveTo(-30, 12 + tw, -16, 0); ctx.fill();
+      // 身体
+      ctx.fillStyle = "#fbf6ec";
+      ctx.beginPath(); ctx.ellipse(0, 0, 22, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      // 红斑
+      ctx.fillStyle = "#e2462f";
+      ctx.beginPath(); ctx.ellipse(6, -4, 10, 6, -.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-9, 3, 6, 4, .4, 0, Math.PI * 2); ctx.fill();
+      // 背鳍
+      ctx.fillStyle = "#f0a089";
+      ctx.beginPath(); ctx.moveTo(-6, -10); ctx.quadraticCurveTo(0, -19, 8, -11); ctx.fill();
+      // 胸鳍
+      ctx.beginPath(); ctx.moveTo(4, 7); ctx.quadraticCurveTo(0, 16 + Math.sin(tail * 1.3) * 3, -6, 9); ctx.fill();
+      // 眼
+      ctx.fillStyle = "#1b1b1b"; ctx.beginPath(); ctx.arc(14, -3, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(14.7, -3.6, .8, 0, Math.PI * 2); ctx.fill();
+      // 须
+      ctx.strokeStyle = "rgba(240,160,137,.9)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(20, 3); ctx.quadraticCurveTo(26, 6, 27, 10); ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawGate(g) {
+      var top = g.cy - g.gap / 2, bot = g.cy + g.gap / 2;
+      var grd = ctx.createLinearGradient(g.x, 0, g.x + GATE_W, 0);
+      grd.addColorStop(0, "#5a1717"); grd.addColorStop(.5, "#a8302a"); grd.addColorStop(1, "#5a1717");
+      ctx.fillStyle = grd;
+      ctx.fillRect(g.x, -10, GATE_W, top + 10);
+      ctx.fillRect(g.x, bot, GATE_W, LH - bot);
+      // 金色门楣 + 底座
+      ctx.fillStyle = "#e9c46a";
+      ctx.fillRect(g.x - 8, top - 16, GATE_W + 16, 10);
+      ctx.fillRect(g.x - 4, top - 6, GATE_W + 8, 6);
+      ctx.fillRect(g.x - 8, bot + 6, GATE_W + 16, 10);
+      ctx.fillRect(g.x - 4, bot, GATE_W + 8, 6);
+      // 竖条纹
+      ctx.fillStyle = "rgba(0,0,0,.18)";
+      ctx.fillRect(g.x + 10, -10, 4, top - 6); ctx.fillRect(g.x + GATE_W - 14, -10, 4, top - 6);
+      ctx.fillRect(g.x + 10, bot + 16, 4, LH); ctx.fillRect(g.x + GATE_W - 14, bot + 16, 4, LH);
+      // 门字
+      ctx.fillStyle = "#e9c46a"; ctx.font = "bold 22px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      if (top > 70) ctx.fillText("龙", g.x + GATE_W / 2, top - 40);
+      if (LH - bot > 90) ctx.fillText("门", g.x + GATE_W / 2, bot + 44);
+    }
+
+    function drawCoin(c) {
+      var s = Math.abs(Math.cos(c.ph));
+      ctx.save(); ctx.translate(c.x, c.y + Math.sin(c.ph * .7) * 4);
+      ctx.fillStyle = "#f1c24b"; ctx.strokeStyle = "#a8781f"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, 0, 11 * Math.max(.15, s), 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (s > .5) { ctx.fillStyle = "#a8781f"; ctx.fillRect(-3 * s, -3, 6 * s, 6); }
+      ctx.restore();
+    }
+
+    function text(str, x, y, size, color, align) {
+      ctx.font = "bold " + size + "px " + '"Songti SC","STSong","Noto Serif SC",serif';
+      ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
+      ctx.lineWidth = Math.max(3, size / 7); ctx.strokeStyle = "rgba(7,22,31,.85)"; ctx.strokeText(str, x, y);
+      ctx.fillStyle = color; ctx.fillText(str, x, y);
+    }
+
+    function draw() {
+      ctx.save();
+      if (shake) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+      // 水
+      var bg = ctx.createLinearGradient(0, 0, 0, LH);
+      bg.addColorStop(0, "#1d5f7a"); bg.addColorStop(1, "#0a2533");
+      ctx.fillStyle = bg; ctx.fillRect(-20, -20, LW + 40, LH + 40);
+      // 光束
+      ctx.fillStyle = "rgba(255,255,255,.04)";
+      for (var i = 0; i < 4; i++) { var bx = ((i * 120 - t * 12) % (LW + 160)) - 60; ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx + 50, 0); ctx.lineTo(bx + 120, LH); ctx.lineTo(bx + 40, LH); ctx.fill(); }
+      ctx.fillStyle = "rgba(200,235,255,.35)";
+      bubbles.forEach(function (b) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); });
+
+      gates.forEach(drawGate);
+      coins.forEach(function (c) { if (!c.got) drawCoin(c); });
+
+      // 河床
+      ctx.fillStyle = "#0b1d26"; ctx.fillRect(0, LH - 26, LW, 26);
+      ctx.fillStyle = "#2f6b4f";
+      for (var w = 0; w < LW + 20; w += 18) { var off = state === "play" ? (t * speed) % 18 : 0; var gx = w - off; ctx.beginPath(); ctx.moveTo(gx, LH - 26); ctx.quadraticCurveTo(gx + 4 + Math.sin(t * 2 + w) * 3, LH - 44, gx + 8, LH - 26); ctx.fill(); }
+
+      particles.forEach(function (q) { ctx.fillStyle = q.c + Math.max(0, q.life * 2) + ")"; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, Math.PI * 2); ctx.fill(); });
+
+      drawKoi(koi.x, koi.y, koi.rot, koi.tail, score >= 50);
+      ctx.restore();
+
+      if (flash) { ctx.fillStyle = "rgba(255,240,200," + flash * .35 + ")"; ctx.fillRect(0, 0, LW, LH); }
+
+      if (state === "play" || state === "dead") text(String(score), LW / 2, 70, 52, "#fbf3e1");
+      if (banner) { ctx.globalAlpha = Math.min(1, banner.life * 2); text(banner.text, LW / 2, 140, 30, "#e9c46a"); ctx.globalAlpha = 1; }
+
+      if (state === "ready") {
+        text("锦鲤跃龙门", LW / 2, 150, 38, "#e9c46a");
+        text("点一下 · 跳一下", LW / 2, 200, 18, "#fbf3e1");
+        text("穿过龙门 +1　吃金币 +2", LW / 2, 232, 15, "#bfe3f2");
+        if (best) text("最高 " + best, LW / 2, LH - 120, 18, "#e9c46a");
+        if (Math.sin(t * 5) > -.3) text("点击开始", LW / 2, LH - 80, 20, "#fbf3e1");
+      }
+      if (state === "dead") {
+        ctx.fillStyle = "rgba(7,22,31,.55)"; ctx.fillRect(0, 0, LW, LH);
+        text(newBest ? "新纪录！" : rankText(score), LW / 2, 180, 30, "#e9c46a");
+        text(String(score), LW / 2, 250, 64, "#fbf3e1");
+        text("最高 " + best, LW / 2, 310, 18, "#bfe3f2");
+        text("点一下再来", LW / 2, LH - 100, 20, "#fbf3e1");
+      }
+    }
+
+    function rankText(s) {
+      if (s >= 100) return "化身为龙";
+      if (s >= 50) return "鱼跃龙门";
+      if (s >= 25) return "鸿运当头";
+      if (s >= 10) return "小有福气";
+      return "差一点点";
+    }
+
+    function loop(now) {
+      var dt = Math.min((now - lastT) / 1000, 1 / 30); lastT = now;
+      update(dt); draw();
+      requestAnimationFrame(loop);
+    }
+
+    function onPress(e) { e.preventDefault(); jump(); }
+    cv.addEventListener("pointerdown", onPress);
+    window.addEventListener("keydown", function (e) {
+      if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") { e.preventDefault(); if (!e.repeat) jump(); }
+    });
+    window.addEventListener("resize", resize);
+
+    reset(); resize();
+    lastT = performance.now();
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>

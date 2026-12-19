@@ -15,7 +15,7 @@
     main { max-width: 760px; margin: 0 auto; padding: 48px 20px 24px; text-align: center; }
     h1 { color: var(--gold); font-size: 44px; letter-spacing: 14px; margin: 0 0 10px; padding-left: 14px; }
     .sub { color: var(--gold-dim); letter-spacing: 3px; margin: 0 0 48px; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
     .tile {
       display: block; text-decoration: none; color: var(--paper);
       border: 1px solid rgba(233,196,106,.35); border-radius: 14px; padding: 28px 18px 24px;
@@ -37,12 +37,13 @@
   </style>
 </head>
 <body>
-  <div class="topnav"><a class="home" href="/">dylansunlei.com</a><nav><a href="/qian/">摇签</a><a href="/game/">接福</a><a href="/card/">运势卡</a></nav></div>
+  <div class="topnav"><a class="home" href="/">dylansunlei.com</a><nav><a href="/qian/">摇签</a><a href="/koi/">跃龙门</a><a href="/game/">接福</a><a href="/card/">运势卡</a></nav></div>
   <main>
     <h1>今日好运</h1>
     <p class="sub">一个用来玩的小站</p>
     <div class="grid">
       <a class="tile" href="/qian/"><div class="icon">🎋</div><div><h2>摇一签</h2><p>每天一支签，看看今天宜做什么</p></div></a>
+      <a class="tile hot" href="/koi/"><div class="icon">🐟</div><div><h2>锦鲤跃龙门</h2><p>点一下跳一下，你能跃过几道龙门？</p></div></a>
       <a class="tile" href="/game/"><div class="icon">🧧</div><div><h2>接福</h2><p>60 秒接福袋躲爆竹，过 50 分有彩蛋</p></div></a>
       <a class="tile" href="/card/"><div class="icon">🎴</div><div><h2>运势卡</h2><p>输入名字，生成你的 2027 年关键词</p></div></a>
     </div>
@@ -60,8 +61,8 @@
         if (s) t.textContent = "你今天抽到的是【" + s.f[0] + "】 · 宜" + s.yi + " · 忌" + s.ji;
         else t.textContent = "今天还没求签，先去摇一支？";
       } catch (e) {}
-      var best = localStorage.getItem("jiefu-best");
-      if (best) t.textContent += " · 接福最高 " + best + " 分";
+      var kb = localStorage.getItem("koi-best");
+      if (kb) t.textContent += " · 跃龙门最高 " + kb + " 道";
     })();
   </script>
 </body>
